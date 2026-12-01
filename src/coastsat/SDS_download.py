@@ -709,26 +709,40 @@ def get_images_list_from_collection(
     im_list = []
     # the max size of the collection is 5000, so we need to split the collection if it is larger
     if col_size > 4999:
+        # split the collection by the first and last images' start and end dates
+        first_date, last_date = (
+            ee.List(
+                [
+                    col.aggregate_min("system:time_start"),
+                    col.aggregate_max("system:time_start"),
+                ]
+            ).getInfo()
+        )
+        # system time is the number of milliseconds since 1970 its divided by 1000, so it can be converted to seconds
+        split_start = datetime.fromtimestamp(first_date / 1000, tz=timezone.utc).date()
+        # adding one day ensures the end date is always after the start date
+        split_end = datetime.fromtimestamp(
+            last_date / 1000, tz=timezone.utc
+        ).date() + timedelta(days=1)
+        split_start, split_end = split_start.isoformat(), split_end.isoformat()
+
         num_splits = 2
-        split_ranges = split_date_range(dates[0], dates[1], num_splits)
+        split_ranges = split_date_range(split_start, split_end, num_splits)
         while True:
             sub_col_sizes = []
             for start_date, end_date in split_ranges:
-                sub_col = col.filterBounds(ee.Geometry.Polygon(polygon)).filterDate(
-                    start_date, end_date
-                )
+                sub_col = col.filterDate(start_date, end_date)
                 sub_col_size = sub_col.size().getInfo()
                 sub_col_sizes.append(sub_col_size)
 
             if all(size <= 4999 for size in sub_col_sizes):
                 break
             num_splits += 1
-            split_ranges = split_date_range(dates[0], dates[1], num_splits)
+            split_ranges = split_date_range(split_start, split_end, num_splits)
 
+        # Fetch from the coverage-filtered collection the split sizes were computed on
         for start_date, end_date in split_ranges:
-            sub_col = ee_col.filterBounds(ee.Geometry.Polygon(polygon)).filterDate(
-                start_date, end_date
-            )
+            sub_col = col.filterDate(start_date, end_date)
             im_list.extend(sub_col.getInfo().get("features"))
 
     return im_list
