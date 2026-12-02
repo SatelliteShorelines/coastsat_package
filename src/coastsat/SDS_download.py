@@ -1220,13 +1220,15 @@ def filter_images_by_month(im_list, satname, months_list, **kwargs):
         property_name = "system:time_start"
         img_properties = [_["properties"][property_name] for _ in im_list]
         img_months = [
-            datetime.fromtimestamp(img["properties"][property_name] / 1000.0).month
+            datetime.fromtimestamp(
+                img["properties"][property_name] / 1000.0, tz=pytz.utc
+            ).month
             for img in im_list
         ]
         if np.any([img_month not in months_list for img_month in img_months]):
             idx_delete = np.where(
                 [
-                    datetime.fromtimestamp(date_acquired / 1000.0).month
+                    datetime.fromtimestamp(date_acquired / 1000.0, tz=pytz.utc).month
                     not in months_list
                     for date_acquired in img_properties
                 ]
